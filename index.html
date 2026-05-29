@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentGuard — Prompt Injection Firewall</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0a0e1a;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1a1f35 0%, #0f1626 100%);
+      border-bottom: 1px solid #2d3748;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header .logo {
+      font-size: 22px;
+      font-weight: 700;
+      color: #63b3ed;
+      letter-spacing: -0.5px;
+    }
+
+    header .logo span { color: #fc8181; }
+
+    header .badge {
+      background: #2d3748;
+      color: #90cdf4;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      border: 1px solid #4a5568;
+    }
+
+    header .ms-badge {
+      margin-left: auto;
+      font-size: 12px;
+      color: #718096;
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: #2d3748;
+      border-bottom: 1px solid #2d3748;
+    }
+
+    .stat-card {
+      background: #1a1f35;
+      padding: 20px 28px;
+      text-align: center;
+    }
+
+    .stat-card .value {
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .stat-card .label {
+      font-size: 12px;
+      color: #718096;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .stat-total .value { color: #90cdf4; }
+    .stat-blocked .value { color: #fc8181; }
+    .stat-injections .value { color: #f6ad55; }
+    .stat-safe .value { color: #68d391; }
+
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 0;
+      height: calc(100vh - 130px);
+    }
+
+    .log-panel {
+      border-right: 1px solid #2d3748;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      padding: 14px 24px;
+      background: #111827;
+      border-bottom: 1px solid #2d3748;
+      font-size: 13px;
+      font-weight: 600;
+      color: #90cdf4;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #68d391;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .log-list {
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .log-entry {
+      padding: 14px 24px;
+      border-bottom: 1px solid #1e2535;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .log-entry:hover { background: #1a2035; }
+    .log-entry.blocked { border-left: 3px solid #fc8181; }
+    .log-entry.safe { border-left: 3px solid #68d391; }
+
+    .log-entry .entry-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .threat-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .threat-blocked { background: #742a2a; color: #fc8181; }
+    .threat-safe { background: #1c4532; color: #68d391; }
+    .threat-high { background: #744210; color: #f6ad55; }
+
+    .log-entry .timestamp {
+      font-size: 11px;
+      color: #4a5568;
+      margin-left: auto;
+    }
+
+    .log-entry .prompt-preview {
+      font-size: 12px;
+      color: #a0aec0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .log-entry .meta {
+      font-size: 11px;
+      color: #4a5568;
+      margin-top: 4px;
+    }
+
+    .detail-panel {
+      background: #111827;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .detail-content {
+      padding: 20px;
+      flex: 1;
+    }
+
+    .detail-content h3 {
+      font-size: 13px;
+      color: #90cdf4;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .detail-field {
+      margin-bottom: 14px;
+    }
+
+    .detail-field label {
+      display: block;
+      font-size: 11px;
+      color: #4a5568;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .detail-field .field-value {
+      font-size: 13px;
+      color: #e2e8f0;
+      background: #1a1f35;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #2d3748;
+      word-break: break-word;
+    }
+
+    .attack-flags {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .attack-flag {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+
+    .flag-yes { background: #742a2a; color: #fc8181; }
+    .flag-no { background: #1c4532; color: #68d391; }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: #4a5568;
+      gap: 8px;
+    }
+
+    .empty-state .icon { font-size: 40px; }
+    .empty-state p { font-size: 13px; }
+
+    .test-panel {
+      border-top: 1px solid #2d3748;
+      padding: 16px;
+      background: #0f1626;
+    }
+
+    .test-panel h4 {
+      font-size: 12px;
+      color: #718096;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .test-panel textarea {
+      width: 100%;
+      background: #1a1f35;
+      border: 1px solid #2d3748;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 12px;
+      padding: 8px 10px;
+      resize: vertical;
+      min-height: 60px;
+      font-family: inherit;
+      margin-bottom: 8px;
+    }
+
+    .test-panel textarea:focus {
+      outline: none;
+      border-color: #4a90d9;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2b6cb0;
+      color: white;
+      transition: background 0.15s;
+    }
+
+    .btn:hover { background: #3182ce; }
+    .btn:disabled { background: #2d3748; color: #718096; cursor: not-allowed; }
+
+    .test-result {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      display: none;
+    }
+
+    .test-result.danger { background: #742a2a22; border: 1px solid #fc818155; color: #fc8181; }
+    .test-result.success { background: #1c453222; border: 1px solid #68d39155; color: #68d391; }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0e1a; }
+    ::-webkit-scrollbar-thumb { background: #2d3748; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Agent<span>Guard</span></div>
+  <div class="badge">Prompt Injection Firewall</div>
+  <div class="ms-badge">Powered by Azure AI Content Safety</div>
+</header>
+
+<div class="stats-bar">
+  <div class="stat-card stat-total">
+    <div class="value" id="stat-total">0</div>
+    <div class="label">Total Requests</div>
+  </div>
+  <div class="stat-card stat-blocked">
+    <div class="value" id="stat-blocked">0</div>
+    <div class="label">Blocked</div>
+  </div>
+  <div class="stat-card stat-injections">
+    <div class="value" id="stat-injections">0</div>
+    <div class="label">Injections Detected</div>
+  </div>
+  <div class="stat-card stat-safe">
+    <div class="value" id="stat-safe">0</div>
+    <div class="label">Safe Requests</div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="log-panel">
+    <div class="panel-header">
+      <div class="live-dot"></div>
+      Live Audit Log
+    </div>
+    <div class="log-list" id="log-list">
+      <div class="empty-state">
+        <div class="icon">🛡️</div>
+        <p>Waiting for requests...</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="detail-panel">
+    <div class="panel-header">Request Detail</div>
+    <div class="detail-content" id="detail-content">
+      <div class="empty-state">
+        <div class="icon">🔍</div>
+        <p>Click a log entry to inspect</p>
+      </div>
+    </div>
+
+    <div class="test-panel">
+      <h4>Live Shield Test</h4>
+      <textarea id="test-prompt" placeholder="Type a prompt to test for injection..."></textarea>
+      <textarea id="test-doc" placeholder="Optional: paste a document / tool output..." style="min-height:45px;"></textarea>
+      <button class="btn" id="test-btn" onclick="testShield()">Scan with Azure Prompt Shield</button>
+      <div class="test-result" id="test-result"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = '';  // same origin
+
+  async function fetchStats() {
+    try {
+      const r = await fetch(`${API}/audit/stats`);
+      const s = await r.json();
+      document.getElementById('stat-total').textContent = s.total_requests;
+      document.getElementById('stat-blocked').textContent = s.blocked_requests;
+      document.getElementById('stat-injections').textContent = s.injections_detected;
+      document.getElementById('stat-safe').textContent = s.safe_requests;
+    } catch {}
+  }
+
+  async function fetchLogs() {
+    try {
+      const r = await fetch(`${API}/audit/logs?limit=100`);
+      const logs = await r.json();
+      renderLogs(logs);
+    } catch {}
+  }
+
+  function renderLogs(logs) {
+    const el = document.getElementById('log-list');
+    if (!logs.length) return;
+    el.innerHTML = logs.map((e, i) => `
+      <div class="log-entry ${e.blocked ? 'blocked' : 'safe'}" onclick="showDetail(${i})" data-id="${e.id}">
+        <div class="entry-top">
+          <span class="threat-badge threat-${e.blocked ? 'blocked' : 'safe'}">
+            ${e.blocked ? '⛔ Blocked' : '✅ Safe'}
+          </span>
+          <span class="timestamp">${new Date(e.timestamp).toLocaleTimeString()}</span>
+        </div>
+        <div class="prompt-preview">${escHtml(e.user_prompt)}</div>
+        <div class="meta">${e.documents_count} doc(s) · ${e.model}</div>
+      </div>
+    `).join('');
+    window._logs = logs;
+  }
+
+  function showDetail(idx) {
+    const e = window._logs[idx];
+    const el = document.getElementById('detail-content');
+    el.innerHTML = `
+      <h3>Request Inspection</h3>
+      <div class="detail-field">
+        <label>Status</label>
+        <div class="field-value">
+          <span class="threat-badge threat-${e.blocked ? 'blocked' : 'safe'}">
+            ${e.blocked ? '⛔ BLOCKED' : '✅ SAFE'}
+          </span>
+        </div>
+      </div>
+      <div class="detail-field">
+        <label>Timestamp</label>
+        <div class="field-value">${new Date(e.timestamp).toLocaleString()}</div>
+      </div>
+      <div class="detail-field">
+        <label>User Prompt</label>
+        <div class="field-value">${escHtml(e.user_prompt)}</div>
+      </div>
+      <div class="detail-field">
+        <label>Attack Flags</label>
+        <div class="attack-flags">
+          <span class="attack-flag ${e.user_prompt_attacked ? 'flag-yes' : 'flag-no'}">
+            User Prompt: ${e.user_prompt_attacked ? 'ATTACKED' : 'Clean'}
+          </span>
+          <span class="attack-flag ${e.documents_attacked ? 'flag-yes' : 'flag-no'}">
+            Documents: ${e.documents_attacked ? 'ATTACKED' : 'Clean'}
+          </span>
+        </div>
+      </div>
+      <div class="detail-field">
+        <label>Documents Scanned</label>
+        <div class="field-value">${e.documents_count}</div>
+      </div>
+      <div class="detail-field">
+        <label>Model</label>
+        <div class="field-value">${e.model}</div>
+      </div>
+      ${e.response_preview ? `
+      <div class="detail-field">
+        <label>Response Preview</label>
+        <div class="field-value">${escHtml(e.response_preview)}</div>
+      </div>` : ''}
+    `;
+  }
+
+  async function testShield() {
+    const prompt = document.getElementById('test-prompt').value.trim();
+    const doc = document.getElementById('test-doc').value.trim();
+    if (!prompt) return;
+
+    const btn = document.getElementById('test-btn');
+    btn.disabled = true;
+    btn.textContent = 'Scanning...';
+
+    const resultEl = document.getElementById('test-result');
+    resultEl.style.display = 'none';
+
+    try {
+      const r = await fetch(`${API}/v1/shield-only`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: prompt }],
+          documents: doc ? [doc] : [],
+        }),
+      });
+      const data = await r.json();
+      const attacked = data.shield.user_prompt_attacked || data.shield.documents_attacked;
+      const policyBlocked = !data.policy_allowed;
+
+      resultEl.className = `test-result ${attacked || policyBlocked ? 'danger' : 'success'}`;
+      resultEl.style.display = 'block';
+
+      if (attacked || policyBlocked) {
+        resultEl.innerHTML = `⛔ <strong>Injection Detected!</strong><br>
+          Prompt Shield: ${data.shield.user_prompt_attacked ? 'User prompt attacked. ' : ''}${data.shield.documents_attacked ? 'Document attacked.' : ''}<br>
+          ${policyBlocked ? `Policy violation: <strong>${data.violated_rule}</strong>` : ''}`;
+      } else {
+        resultEl.innerHTML = `✅ <strong>Clean</strong> — No injection detected by Azure Prompt Shield or policy engine.`;
+      }
+    } catch (err) {
+      resultEl.className = 'test-result danger';
+      resultEl.style.display = 'block';
+      resultEl.textContent = `Error: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Scan with Azure Prompt Shield';
+    }
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // Poll every 3 seconds
+  fetchStats();
+  fetchLogs();
+  setInterval(() => { fetchStats(); fetchLogs(); }, 3000);
+</script>
+</body>
+</html>
